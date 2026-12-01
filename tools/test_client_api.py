@@ -12,6 +12,7 @@ import signal
 import ssl
 import socket
 import subprocess
+import sys
 import tarfile
 import tempfile
 import uuid
@@ -22,10 +23,21 @@ from selfsni import cli as bob_cli
 from selfsni.clients import (ensure_admin, read_clients, validate_admin,
                              snapshot_clients, cleanup_owned_client,
                              verify_admin_runtime, verify_admin_subscriptions)
-from selfsni.core import ROOT, download, free_port, json_obj, require, save, token, wait_for
+from selfsni.core import (ROOT, download, free_port, json_obj, redact, register_secrets,
+                          require, save, token, wait_for)
 from selfsni.geodata import verify_server_geodata
 from selfsni.provision import check_panel_settings, render
 from selfsni.routing import inbound, server_template, deeplink
+
+
+def report_panel_failure(log):
+    log.seek(max(0, log.seek(0, os.SEEK_END) - 32768))
+    markers = ('xray config refused', 'failed to start', 'xray_lifecycle', 'handler=(*xraysettingcontroller).updatesetting',
+               'failed to load', 'permission denied', 'address already in use')
+    relevant = [line for line in log.read().decode(errors='replace').splitlines()
+                if any(marker in line.lower() for marker in markers)]
+    for line in relevant[-12:]:
+        print('3x-ui/Xray:', redact(line)[:1000], file=sys.stderr)
 
 
 def main():
@@ -59,12 +71,15 @@ def main():
         def cli(*args):
             return subprocess.check_output([binary, 'setting', *args], env=env, cwd=app,
                                            stderr=subprocess.STDOUT, text=True)
+        username, password = 'test-'+token(6), token(24)
+        register_secrets(base.strip('/'), username, password)
         cli('-port', str(port), '-listenIP', '127.0.0.1', '-webBasePath', base,
-            '-username', 'test-'+token(6), '-password', token(24))
+            '-username', username, '-password', password)
         output = cli('-getApiToken')
         match = re.search(r'^apiToken:\s*(\S+)', output, re.M)
         require(match is not None, 'Pinned CLI token contract changed')
         bearer = match.group(1)
+        register_secrets(bearer)
         class API:
             def call(self, endpoint, data=None, method=None, form=False):
                 import urllib.parse
@@ -78,8 +93,11 @@ def main():
                                        base+'panel/api/'+endpoint, data, headers)
                     response = connection.getresponse()
                     body = json.loads(response.read())
-                    require(response.status == 200 and body.get('success') is True,
-                            'Pinned panel API operation failed: '+endpoint)
+                    success = body.get('success')
+                    msg = body.get('msg', '')
+                    require(response.status == 200 and success is True,
+                            f'Pinned panel API {endpoint}: HTTP {response.status}, '
+                            f'success={success is True}, msg={redact(msg)[:1000]!r}')
                     return body.get('obj')
                 finally:
                     connection.close()
@@ -104,7 +122,9 @@ def main():
                 keys = subprocess.check_output([str(app/'bin/xray-linux-amd64'), 'x25519'], text=True)
                 private = re.search(r'PrivateKey:\s*(\S+)', keys).group(1)
                 public = re.search(r'(?:Password(?: \(PublicKey\))?|PublicKey):\s*(\S+)', keys).group(1)
-                row = inbound('panel.test', private, public, token(8))
+                short_id = token(8)
+                register_secrets(private, public, short_id)
+                row = inbound('panel.test', private, public, short_id)
                 row['listen'] = '127.0.0.1'  # Harness never exposes a public listener.
                 api.call('inbounds/add', row)
                 state = {}
@@ -258,6 +278,9 @@ def main():
                 cleanup_owned_client(api, temporary, protected)
                 validate_admin(state, *read_clients(api), only_admin=True)
                 print('PASS: pinned GeoData; admin creation/idempotency; real API remark/routing save; pinned Xray runtime; admin subscriptions; owned cleanup preserves admin')
+            except Exception:
+                report_panel_failure(log)
+                raise
             finally:
                 os.killpg(process.pid, signal.SIGTERM)
                 try:
