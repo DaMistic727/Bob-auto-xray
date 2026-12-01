@@ -20,6 +20,7 @@ import zipfile
 from unittest.mock import patch
 
 from selfsni import cli as bob_cli
+from selfsni.api import LocalTLS, PANEL_ACCESS
 from selfsni.clients import (ensure_admin, read_clients, validate_admin,
                              snapshot_clients, cleanup_owned_client,
                              verify_admin_runtime, verify_admin_subscriptions)
@@ -72,6 +73,7 @@ def main():
     lock = json.loads((ROOT/'versions.lock.json').read_text())
     with tempfile.TemporaryDirectory(prefix='bob-client-api-') as directory:
         root = Path(directory)
+        domain = 'panel.test'
         archive_spec = lock['downloads']['x-ui-linux-amd64.tar.gz']
         archive = download(archive_spec['url'], root/'xui.tar.gz', archive_spec['sha256'])
         with tarfile.open(archive) as tf:
@@ -173,7 +175,7 @@ def main():
                 public = re.search(r'(?:Password(?: \(PublicKey\))?|PublicKey):\s*(\S+)', keys).group(1)
                 short_id = token(8)
                 register_secrets(private, public, short_id)
-                row = inbound('panel.test', private, public, short_id)
+                row = inbound(domain, private, public, short_id)
                 row['listen'] = '127.0.0.1'  # Harness never exposes a public listener.
                 proxy_socket = str(root/'proxy.sock')
                 stream = json.loads(row['streamSettings'])
@@ -211,12 +213,12 @@ def main():
                 sub_port, sub_path = free_port({port, 443, 62789}), '/'+token(24)+'/'
                 register_secrets(sub_path.strip('/'))
                 settings = api.call('setting/all', {}, method='POST')
-                subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1,DNS:panel.test','-keyout',str(root/'sub.key'),'-out',str(root/'sub.crt')],check=True,stdout=log,stderr=log)
+                subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj',f'/CN={domain}','-addext',f'subjectAltName=DNS:{domain}','-keyout',str(root/'sub.key'),'-out',str(root/'sub.crt')],check=True,stdout=log,stderr=log)
                 settings.update(subHappAutoDetect=True, subIncyAppAutoDetect=True, subEnableRouting=True, subRoutingRules=deeplink('happ'),
                                 subIncyEnableRouting=True, subIncyRoutingRules=deeplink('incy'),
                                 subHappTunType='xray', subHappLocalProxyAuth='auto',
                                 subEnable=True, subListen='127.0.0.1', subPort=sub_port,
-                                subPath=sub_path, subDomain='127.0.0.1', subURI='https://127.0.0.1'+sub_path, subEncrypt=True,
+                                subPath=sub_path, subDomain=domain, subURI=f'https://{domain}{sub_path}', subEncrypt=True,
                                 subCertFile=str(root/'sub.crt'), subKeyFile=str(root/'sub.key'),
                                 webListen='127.0.0.1', trustedProxyCIDRs='127.0.0.1/32')
                 api.call('setting/update', settings)
@@ -243,9 +245,12 @@ def main():
                                 'bob admin runtime check differs on real 3x-ui runtime: ' + expected)
                 subprocess.run([str(app/'bin/xray-linux-amd64'), 'run', '-test', '-config',
                                 str(app/'bin/config.json')], check=True, stdout=log, stderr=log)
-                state.update(domain='127.0.0.1', sub_port=sub_port, sub_path=sub_path)
+                state.update(domain=domain, sub_port=sub_port, sub_path=sub_path, subscription_access=PANEL_ACCESS,
+                             reality_public=public, short_id=short_id)
+                context = ssl.create_default_context(cafile=str(root/'sub.crt'))
+
                 def subscription(domain, port, path, headers):
-                    connection = http.client.HTTPSConnection(domain, port, timeout=10, context=ssl.create_default_context(cafile=str(root/'sub.crt')))
+                    connection = LocalTLS(domain, port, timeout=10, context=context)
                     try:
                         connection.request('GET', path, headers=headers)
                         response = connection.getresponse()
@@ -263,7 +268,7 @@ def main():
                 # valid HTTP-client response from a deliberately wrong protocol.
                 try:
                     with socket.create_connection(('127.0.0.1',sub_port),timeout=5) as plain:
-                        plain.sendall(('GET '+sub_path+state['admin_client']['subId']+' HTTP/1.1\r\nHost: 127.0.0.1:'+str(sub_port)+'\r\nConnection: close\r\n\r\n').encode())
+                        plain.sendall(('GET '+sub_path+state['admin_client']['subId']+f' HTTP/1.1\r\nHost: {domain}:{sub_port}'+'\r\nConnection: close\r\n\r\n').encode())
                         reply=b''
                         while b'\r\n\r\n' not in reply and len(reply)<8192:
                             chunk=plain.recv(1024)
@@ -272,7 +277,7 @@ def main():
                         status = re.search(rb'HTTP/[0-9.]+ ([0-9]{3})',reply)
                         tls_alert = reply.startswith(b'\x15\x03')
                         location=re.search(rb'(?im)^location: *([^\r\n]+)',reply)
-                        expected_location=('https://127.0.0.1:'+str(sub_port)+sub_path+state['admin_client']['subId']).encode()
+                        expected_location=(f'https://{domain}:{sub_port}{sub_path}'+state['admin_client']['subId']).encode()
                         secure_upgrade=status and status.group(1)==b'307' and location and location.group(1)==expected_location
                         require(not reply or tls_alert or secure_upgrade or (status and status.group(1) in (b'400',b'403',b'404',b'426')),
                                 'Subscription plaintext rejection unrecognized; prefix='+reply[:8].hex()+
@@ -282,20 +287,20 @@ def main():
                 stored = api.call('setting/all', {}, method='POST')
                 require(stored['subListen']=='127.0.0.1' and stored['subPort']==sub_port and stored['subCertFile']==str(root/'sub.crt'), 'Subscription binding/TLS readback failed')
                 wait_for_loopback_listeners(port, 443, 62789, sub_port)
-                status, _, html = subscription('127.0.0.1',sub_port,sub_path+state['admin_client']['subId']+'?html=1',{'Accept':'text/html'})
+                status, _, html = subscription(domain,sub_port,sub_path+state['admin_client']['subId']+'?html=1',{'Accept':'text/html'})
                 require(status == 200, 'Subscription browser page unavailable')
                 assets = re.findall(rb'(?:src|href)="([^"]+assets/[^"]+)"',html)
                 require(assets and all(a.decode().startswith(sub_path) for a in assets), 'Subscription assets escaped secret prefix')
                 for asset in assets:
-                    require(subscription('127.0.0.1',sub_port,asset.decode(),{})[0] == 200, 'Subscription asset unavailable')
+                    require(subscription(domain,sub_port,asset.decode(),{})[0] == 200, 'Subscription asset unavailable')
                 # Real pinned HTTPS subscriptions through the production Nginx
                 # Unix-socket/PROXY configuration, with no public TCP listener.
-                proxy_values = dict(DOMAIN='127.0.0.1', SUB_PATH=sub_path, SUB_PORT=sub_port,
+                proxy_values = dict(DOMAIN=domain, SUB_PATH=sub_path, SUB_PORT=sub_port,
                                     PANEL_PATH=base, PANEL_NO_SLASH=base[:-1], AUTH='auth', STYLE='style', ICON='icon')
                 conf = render('nginx-tls.conf', proxy_values)
                 conf = conf.replace('/run/selfsni/nginx.sock', proxy_socket)
-                conf = conf.replace('/etc/letsencrypt/live/127.0.0.1/fullchain.pem',str(root/'sub.crt'))
-                conf = conf.replace('/etc/letsencrypt/live/127.0.0.1/privkey.pem',str(root/'sub.key'))
+                conf = conf.replace(f'/etc/letsencrypt/live/{domain}/fullchain.pem',str(root/'sub.crt'))
+                conf = conf.replace(f'/etc/letsencrypt/live/{domain}/privkey.pem',str(root/'sub.key'))
                 for snippet in ('panel','subscription','fastcgi'):
                     conf = conf.replace('/etc/nginx/snippets/selfsni-'+snippet+'.conf',str(root/(snippet+'.conf')))
                 (root/'panel.conf').write_text('return 503;')
@@ -306,42 +311,23 @@ def main():
                 nginx = subprocess.Popen(['nginx','-p',str(root),'-c',str(root/'nginx.conf'),'-g','daemon off;'],stdout=log,stderr=log)
                 try:
                     wait_for(lambda: Path(proxy_socket).exists(), 'Nginx subscription socket')
-                    context = ssl.create_default_context(cafile=str(root/'sub.crt'))
-                    with socket.create_connection(('127.0.0.1', 443), timeout=10) as raw:
-                        with context.wrap_socket(raw, server_hostname='panel.test') as tls:
-                            connection = http.client.HTTPConnection('127.0.0.1')
-                            connection.sock = tls
-                            try:
-                                connection.request('GET', '/')
-                                response = connection.getresponse()
-                                require(response.status == 200 and response.read() == b'decoy',
-                                        'REALITY TLS fallback through Nginx failed')
-                            finally:
-                                connection.close()
-
-                    def through_proxy(domain, port, path, headers):
-                        raw = socket.socket(socket.AF_UNIX);raw.settimeout(10);raw.connect(str(root/'proxy.sock'))
-                        raw.sendall(b'PROXY TCP4 198.51.100.1 203.0.113.1 12345 443\r\n')
-                        tls = ssl.create_default_context(cafile=str(root/'sub.crt')).wrap_socket(raw,server_hostname='127.0.0.1')
-                        connection = http.client.HTTPConnection('127.0.0.1');connection.sock=tls
-                        try:
-                            connection.request('GET',path,headers=headers)
-                            response=connection.getresponse()
-                            return response.status,dict((k.lower(),v) for k,v in response.getheaders()),response.read()
-                        finally:connection.close()
-                    verify_admin_subscriptions(state,through_proxy,public=True)
-                    status,h,body=through_proxy('127.0.0.1',443,base+'sponsors',{})
+                    # LocalTLS connects to loopback with the real hostname and certificate
+                    # checks. Public requests cross Xray TCP/443 and its PROXY v1 fallback.
+                    status, _, body = subscription(domain, 443, '/', {})
+                    require(status == 200 and body == b'decoy', 'REALITY TLS fallback through Nginx failed')
+                    verify_admin_subscriptions(state, subscription, public=True)
+                    status,h,body=subscription(domain,443,base+'sponsors',{})
                     require(status==200 and h['content-type']=='application/json'
                             and json.loads(body)=={'success':True,'obj':{'sponsors':[]}},'Sponsors not blanked by Nginx')
-                    require(through_proxy('127.0.0.1',443,base+'sponsors/logo/acme.png',{})[0]==404,'Sponsor logo reachable')
+                    require(subscription(domain,443,base+'sponsors/logo/acme.png',{})[0]==404,'Sponsor logo reachable')
                     for missing in (sub_path,sub_path+'invalid','/assets/missing.js','/sub/invalid'):
-                        require(through_proxy('127.0.0.1',443,missing,{})[0] in (400,404),'Unknown subscription route exposed')
-                    status,_,html=through_proxy('127.0.0.1',443,sub_path+state['admin_client']['subId']+'?html=1',{'Accept':'text/html'})
+                        require(subscription(domain,443,missing,{})[0] in (400,404),'Unknown subscription route exposed')
+                    status,_,html=subscription(domain,443,sub_path+state['admin_client']['subId']+'?html=1',{'Accept':'text/html'})
                     require(status==200,'Proxied HTML subscription failed')
                     assets=re.findall(rb'(?:src|href)="([^"]+assets/[^"]+)"',html)
                     require(assets and all(a.decode().startswith(sub_path) for a in assets),'Unsafe proxied assets')
                     for asset in assets:
-                        require(through_proxy('127.0.0.1',443,asset.decode(),{})[0]==200,'Proxied asset failed')
+                        require(subscription(domain,443,asset.decode(),{})[0]==200,'Proxied asset failed')
                 finally:
                     nginx.terminate();nginx.wait(timeout=10)
                 temporary = dict(state['admin_client'], id=str(uuid.uuid4()), subId=token(24),
