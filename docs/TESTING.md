@@ -1,3 +1,9 @@
+# v0.4.6 Preview · 3X-UI v3.12.0 и Xray-core v26.11.9
+
+[CI обновления зависимостей (#33)](https://github.com/DaMistic727/Bob-auto-xray/actions/runs/46621001097) использовал официальные закреплённые бинарники на Ubuntu amd64. На Python 3.10 и 3.12 прошли по 585 unit-тестов (один пропуск), интеграция Nginx 10/10, реальное сохранение и чтение конфигурации в режимах `install`, `adopt` и `skip`, проверка loopback-сокетов, REALITY TLS fallback, GeoData, фильтрация спонсоров, Happ/INCY и чтение настроек для позднего resume. Прошли проверки Certbot на Ubuntu 24.04/26.04, ShellCheck и воспроизводимая сборка.
+
+SHA-256 официальных архивов сверены для amd64 и arm64. Остаются непроверенными чистая установка и reboot на VPS, Linux arm64 в runtime, внешний аутентифицированный REALITY/Vision и живой трафик через WARP, обновление GeoData по расписанию.
+
 # v0.4.5 Preview · установка на уже настроенную VPS
 
 Состав: v0.4.4 + #31. Воспроизведённый сбой — `Existing non-SSH UFW rules` на preflight. Причина доказана по коду и тестом: `check_ufw_rules()` сравнивала каждую строку `-A ufw-user-input` с одним шаблоном `-p tcp --dport N -j ACCEPT` и отвергала в том числе строки, которые пишет сам `ufw` для `allow 22`, `allow OpenSSH`, `limit ssh`. Форматы правил VPS-Server-Menu (`ufw allow|deny P/tcp`, `P/udp`, `P`; Hysteria: 80/tcp, 443/tcp, UDP-порт; MTProxy: TCP-порт) проверены по его исходникам.
