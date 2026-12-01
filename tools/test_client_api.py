@@ -47,8 +47,8 @@ def allow_test_tcp443(*binaries):
         try:
             probe.bind(('127.0.0.1', 443))
         except PermissionError:
-            subprocess.run(['sudo', '-n', 'setcap', 'cap_net_bind_service=ep',
-                            *map(str, binaries)], check=True)
+            for binary in binaries:
+                subprocess.run(['sudo', '-n', 'setcap', 'cap_net_bind_service=ep', str(binary)], check=True)
 
 
 def check_loopback_listeners(*ports):
