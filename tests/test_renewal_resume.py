@@ -674,7 +674,7 @@ class InstalledXrayAcceptanceTests(unittest.TestCase):
             self.check(installed=True)
         self.binary.write_bytes(b'xray 26.10.21 binary')
         with self.assertRaisesRegex(InstallError, 'verified at installation'):
-            self.check(installed=True, version_line='Xray 26.10.31 (Xray) a4a3dff')
+            self.check(installed=True, version_line='Xray 26.11.9 (Xray) 676eaf6')
 
     def test_fresh_install_still_requires_this_release_pin(self):
         spec = self.lock['xray_downloads']['amd64']

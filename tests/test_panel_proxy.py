@@ -106,7 +106,7 @@ class PanelProxyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             s = state()
-            lock = dict(xui_version='v3.11.0', downloads={
+            lock = dict(xui_version='v3.12.0', downloads={
                 'x-ui-linux-amd64.tar.gz': dict(url='https://example.com/xui.tar.gz', sha256='0'*64)})
             events = []
             def write(path, content, *args):
@@ -148,7 +148,7 @@ class PanelProxyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             events = []
-            lock = dict(xui_version='v3.11.0', downloads={
+            lock = dict(xui_version='v3.12.0', downloads={
                 'x-ui-linux-amd64.tar.gz': dict(url='https://example.com/xui.tar.gz', sha256='0'*64)})
             def run(*args, **kwargs):
                 if args[0] == 'bash':

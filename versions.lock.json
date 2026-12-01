@@ -1,37 +1,37 @@
 {
   "schema": 1,
-  "xui_version": "v3.11.0",
-  "xui_commit": "c621ba9014a6aa21fd7c9ecf45655e44e24ebf13",
-  "xray_version": "v26.10.31",
+  "xui_version": "v3.12.0",
+  "xui_commit": "0ed4e0355cf1fe94a396d60cb637745a2ded28ec",
+  "xray_version": "v26.11.9",
   "xray_downloads": {
     "amd64": {
-      "url": "https://github.com/XTLS/Xray-core/releases/download/v26.10.31/Xray-linux-64.zip",
-      "sha256": "e4bd9119f50ae7c41658b1abd0679ae06f98bd864a2907ff33f2f2cf7081b214",
-      "binary_sha256": "cc4b84d3069569f297a61f04b914f2bb37e9d202fd7b84cb50def1fc30fd40e1"
+      "url": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip",
+      "sha256": "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82",
+      "binary_sha256": "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d"
     },
     "arm64": {
-      "url": "https://github.com/XTLS/Xray-core/releases/download/v26.10.31/Xray-linux-arm64-v8a.zip",
-      "sha256": "1811c8f1da0c3b6dc707ebaf1c8390e987ba39859a8f0a7aadd8526157f2ec8d",
-      "binary_sha256": "5939649960deaf535bcd5f7ce0467a2b1d63b72a2758a6f42eade714ae8d5328"
+      "url": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-arm64-v8a.zip",
+      "sha256": "64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be",
+      "binary_sha256": "c2d1e66a130556d32089adcf38202fcb6f9027e41fb456cc2cda9a5fabdc093a"
     }
   },
   "routing_commit": "a2241b8d6793ee3e5fb2d0eeb8fe9eac7cd79876",
   "menu_repository": "https://github.com/Diman6267/VPS-Server-Menu.git",
   "downloads": {
     "x-ui-linux-amd64.tar.gz": {
-      "url": "https://github.com/MHSanaei/3x-ui/releases/download/v3.11.0/x-ui-linux-amd64.tar.gz",
-      "sha256": "0ddfa4702f595442e2962acd81addc768fdacaa4ff2672c971a0463dae744916"
+      "url": "https://github.com/MHSanaei/3x-ui/releases/download/v3.12.0/x-ui-linux-amd64.tar.gz",
+      "sha256": "1ec662ba9339c97e827e8f6ddf6f3487421203dc95151bb587f68399416bafd2"
     },
     "x-ui-linux-arm64.tar.gz": {
-      "url": "https://github.com/MHSanaei/3x-ui/releases/download/v3.11.0/x-ui-linux-arm64.tar.gz",
-      "sha256": "f50b4c30fd919d018f2f4c3d8db53a4ca027503d581328727770afb116a79d90"
+      "url": "https://github.com/MHSanaei/3x-ui/releases/download/v3.12.0/x-ui-linux-arm64.tar.gz",
+      "sha256": "0c86dbb958849a92f0c80203267b74055cb1783066fba5570784ab30b82d10c3"
     }
   },
   "files": {
     "vendor/cloudflare-pubkey.gpg": "0f37fc298c98e88ee3c0ee68c95b69f1dba9eb477abe3167e13982105911264d",
     "vendor/3x-ui/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-    "vendor/3x-ui/x-ui.sh": "26c229d5fb3b184e81581b4b223b801582ca7cf5908aaedeb8d1c7c70ad4cc25",
-    "vendor/3x-ui/install.sh": "9684bae4f769b2127fcceceb4f200045657381311867529e6ba76c6b58e2825d",
+    "vendor/3x-ui/x-ui.sh": "dab9bd27efcf6d00092da2ea8bf9d56f17aab08745e1264c41da2df60523b0d0",
+    "vendor/3x-ui/install.sh": "74e7a67841e0390ca98bbcb91c1a931c2824eea0c8c4314214cdf8fafb787ec1",
     "vendor/3x-ui/x-ui.service.debian": "95cb6e39499601148404cadf3b4d75b0489301ff7e7ab565cd9db21d23be957c",
     "vendor/routing/ai.list": "08500f8f6c76b2e867a0540f0d1dd85e09e73c1c92d08fb9f6ce9d7f3e6e2247",
     "vendor/routing/geoip.dat": "d78bd363aa89a8377f522076bdb025414d189df3fe6482f2e6374706e67b8e09",
@@ -42,16 +42,16 @@
     "profiles/happ.json": "8ccaf86ce2855baedb798c6c5b58efa230a5b589e49616ba53d6b40add553081"
   },
   "server_geodata": {
-    "source": "MHSanaei/3x-ui v3.11.0 release archive",
+    "source": "MHSanaei/3x-ui v3.12.0 release archive",
     "upstream_main": "Loyalsoldier/v2ray-rules-dat",
     "upstream_ru": "runetfreedom/russia-v2ray-rules-dat",
     "files": {
-      "geosite.dat": "e16ee9af893247f9c8b15c5259e5c0a6ae491b85ee351c22f1954e696ebb8997",
-      "geoip.dat": "a6271d3c96361d96156e6d3f7cf1550ef21b00d2f951deb772f464db91e89ac5",
-      "geosite_RU.dat": "76fdbe01687a6cc7683b50c38ceea84941458e8371d215918daf555665a537cd",
-      "geoip_RU.dat": "1529547b928581d579616d37fcb070aad650328a436d6796effd8cd1d3d77b49"
+      "geosite.dat": "ab24865c8467b7be639e9f220c6a8a9e528ae29dbcb53e53ab22915aed312bc6",
+      "geoip.dat": "9dc8e7de8db8300ce27b606f4a30632265713d2f33bcc568c0d2c44c825c8687",
+      "geosite_RU.dat": "fc57c75dfa160cba749b7ea4a9300cc7138c7d48de24694b5b0a129601972ab8",
+      "geoip_RU.dat": "f76945d46adc7c1440a9b6d32c1ca80b49e7d17c644611f426555834cdfc7f7f"
     }
   },
-  "panel_bundled_xray_version": "26.10.21",
+  "panel_bundled_xray_version": "26.11.9",
   "system_packages": "Ubuntu and Cloudflare signed APT repositories; actual versions in deployment state/report"
 }
