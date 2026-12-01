@@ -31,14 +31,17 @@ from selfsni.routing import TAG, inbound, server_template, deeplink
 from selfsni.xray_pin import XRAY_COMMIT, XRAY_VERSION, pinned_xray_spec
 
 
-def report_panel_failure(log):
-    log.seek(max(0, log.seek(0, os.SEEK_END) - 32768))
+def report_panel_failure(*logs):
     markers = ('xray config refused', 'failed to start', 'xray_lifecycle', '/panel/api/xray/update',
-               'failed to load', 'permission denied', 'address already in use')
-    relevant = [line for line in log.read().decode(errors='replace').splitlines()
-                if any(marker in line.lower() for marker in markers)]
-    for line in relevant[-12:]:
-        print('3x-ui/Xray:', repr(redact(line)[:1000]), file=sys.stderr)
+               'failed to load', 'permission denied', 'address already in use', 'failed to listen')
+    for log in logs:
+        fd = log.fileno()
+        size = os.fstat(fd).st_size
+        tail = os.pread(fd, 32768, max(0, size - 32768))
+        relevant = [line for line in tail.decode(errors='replace').splitlines()
+                    if any(marker in line.lower() for marker in markers)]
+        for line in relevant[-12:]:
+            print('3x-ui/Xray:', repr(redact(line)[:1000]), file=sys.stderr)
 
 
 def allow_test_tcp443(*binaries):
@@ -51,13 +54,18 @@ def allow_test_tcp443(*binaries):
                 subprocess.run(['sudo', '-n', 'setcap', 'cap_net_bind_service=ep', str(binary)], check=True)
 
 
-def check_loopback_listeners(*ports):
-    output = subprocess.check_output(['ss', '-H', '-lntp'], text=True)
-    listeners = [line.split()[3] for line in output.splitlines()]
-    for port in ports:
-        matches = [address for address in listeners if address.endswith(f':{port}')]
-        require(matches == [f'127.0.0.1:{port}'],
-                f'Expected exactly one loopback TCP listener on port {port}')
+def wait_for_loopback_listeners(*ports):
+    def ready():
+        output = subprocess.check_output(['ss', '-H', '-lntp'], text=True)
+        listeners = [line.split()[3] for line in output.splitlines()]
+        for port in ports:
+            matches = [address for address in listeners if address.endswith(f':{port}')]
+            if matches and matches != [f'127.0.0.1:{port}']:
+                raise RuntimeError(f'Unexpected TCP listeners on port {port}: {matches}')
+        return all(f'127.0.0.1:{port}' in listeners for port in ports)
+
+    # RestartXray starts the child but returns before the core binds its sockets.
+    wait_for(ready, 'loopback TCP listeners on ' + ', '.join(map(str, ports)), attempts=6)
 
 
 def main():
@@ -196,7 +204,7 @@ def main():
                     runtime = check_runtime()
                     require(all(runtime[key] == configured[key] for key in ('routing', 'outbounds', 'geodata')),
                             f'Runtime routing/outbounds/GeoData differs in {mode} mode')
-                    check_loopback_listeners(port, 443, 62789)
+                    wait_for_loopback_listeners(port, 443, 62789)
                     subprocess.run([xray, 'run', '-test', '-config', str(app/'bin/config.json')],
                                    check=True, stdout=log, stderr=log)
                 save_and_readback('skip')  # Acceptance's unchanged-template round trip.
@@ -273,7 +281,7 @@ def main():
                     pass
                 stored = api.call('setting/all', {}, method='POST')
                 require(stored['subListen']=='127.0.0.1' and stored['subPort']==sub_port and stored['subCertFile']==str(root/'sub.crt'), 'Subscription binding/TLS readback failed')
-                check_loopback_listeners(port, 443, 62789, sub_port)
+                wait_for_loopback_listeners(port, 443, 62789, sub_port)
                 status, _, html = subscription('127.0.0.1',sub_port,sub_path+state['admin_client']['subId']+'?html=1',{'Accept':'text/html'})
                 require(status == 200, 'Subscription browser page unavailable')
                 assets = re.findall(rb'(?:src|href)="([^"]+assets/[^"]+)"',html)
@@ -347,7 +355,12 @@ def main():
                       'loopback listeners; REALITY TLS fallback; GeoData; sponsor filtering; '
                       'Happ/INCY subscriptions; admin creation, idempotency and owned cleanup')
             except Exception:
-                report_panel_failure(log)
+                panel_log = root/'logs/3xui.log'
+                if panel_log.is_file():
+                    with panel_log.open('rb') as recent:
+                        report_panel_failure(log, recent)
+                else:
+                    report_panel_failure(log)
                 raise
             finally:
                 os.killpg(process.pid, signal.SIGTERM)
