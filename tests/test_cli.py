@@ -238,7 +238,7 @@ class NonInteractiveTests(Node):
             self.assertEqual(out, '')
 
 
-XUI_ARCHIVE_UID = 1001  # owner of x-ui/ and x-ui/bin/ in the pinned v3.11.0 release archive
+XUI_ARCHIVE_UID = 1001  # owner of x-ui/ and x-ui/bin/ in the pinned v3.12.0 release archive
 
 
 def official_runtime(clients):

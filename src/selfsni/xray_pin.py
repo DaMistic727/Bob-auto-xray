@@ -15,8 +15,8 @@ XRAY_ARCHIVES = {
     'arm64': 'Xray-linux-arm64-v8a.zip',
 }
 # Reviewed official release and the commit its `xray version` reports.
-XRAY_VERSION = 'v26.10.31'
-XRAY_COMMIT = 'a4a3dff'
+XRAY_VERSION = 'v26.11.9'
+XRAY_COMMIT = '676eaf6'
 
 
 def pinned_xray_spec(lock, arch):
@@ -38,8 +38,7 @@ def install_pinned_xray(lock, arch, work, destination=None):
     destination = Path(destination or '/usr/local/x-ui/bin/xray-linux-' + arch)
     require(destination.is_file() and not destination.is_symlink(),
             'Panel Xray binary is absent or unsafe')
-    # The panel archive carries an older core; never leave it running
-    # while fetching or validating the separately pinned replacement.
+    # Keep the panel stopped while validating and replacing its bundled core.
     run('systemctl', 'stop', 'x-ui')
     archive_path = download(spec['url'], Path(work)/XRAY_ARCHIVES[arch], spec['sha256'])
     require(digest(archive_path) == spec['sha256'], 'Xray archive SHA256 mismatch')
@@ -66,7 +65,7 @@ def install_pinned_xray(lock, arch, work, destination=None):
         finally:
             os.close(directory)
         version = run(str(destination), 'version').splitlines()[0]
-        require(version.startswith('Xray ' + XRAY_VERSION[1:] + ' ') and XRAY_COMMIT in version,
+        require(version.startswith('Xray ' + XRAY_VERSION[1:] + ' ') and XRAY_COMMIT in version.split(),
                 'Pinned Xray version/commit mismatch')
         return spec['binary_sha256']
     except zipfile.BadZipFile as error:
