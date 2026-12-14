@@ -1142,6 +1142,7 @@ def repair_fail2ban_checkpoint(s):
     except CommandError:
         security(s)
 
+
 def acme_reachability(url):
     """Diagnostic only: an answer from the ACME directory, with normal TLS verification."""
     try:

@@ -2,16 +2,16 @@
 
 Репозиторий: [DaMistic727/Bob-auto-xray](https://github.com/DaMistic727/Bob-auto-xray). Release assets публикуются в [Releases](https://github.com/DaMistic727/Bob-auto-xray/releases).
 
-## Текущий релиз: v0.4.6 Preview
+## Текущий релиз: v0.4.7 Preview
 
-Assets релиза [v0.4.6](https://github.com/DaMistic727/Bob-auto-xray/releases/tag/v0.4.6): [install.sh](https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.6/install.sh) (bootstrap), [selfsni-0.4.6.tar.gz](https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.6/selfsni-0.4.6.tar.gz) (архив) и [SHA256SUMS](https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.6/SHA256SUMS).
+Assets релиза [v0.4.7](https://github.com/DaMistic727/Bob-auto-xray/releases/tag/v0.4.7): [install.sh](https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.7/install.sh) (bootstrap), [selfsni-0.4.7.tar.gz](https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.7/selfsni-0.4.7.tar.gz) (архив) и [SHA256SUMS](https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.7/SHA256SUMS).
 
-v0.4.6 закрепляет 3X-UI v3.12.0 и Xray-core v26.11.9 (`676eaf6`) для новых установок. Чистая установка и перезагрузка VPS с этой сборкой пока не проверялись. [Изменения](../CHANGELOG.md#v046--2026-12-01--preview) · [Результаты проверок](TESTING.md)
+v0.4.7 исправляет Fail2ban-регрессию v0.4.6: bootstrap больше не сохраняет opt-out `XUI_ENABLE_FAIL2BAN=false`, SECURITY явно включает штатный jail `3x-ipl`, а поздний resume с SECURITY/ACCEPTANCE проверяет и при необходимости восстанавливает оба jail. 3X-UI v3.12.0 и Xray-core v26.11.9 остаются закреплёнными для новых установок. Чистая установка, reboot и сценарий v0.4.6 → v0.4.7 на VPS этой сборкой пока не проверялись. [Изменения](../CHANGELOG.md#v047--2026-12-15--preview) · [Результаты проверок](TESTING.md)
 
 ## Versioned bootstrap
 
 ```bash
-bash <(curl -fsSL --proto '=https' https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.6/install.sh)
+bash <(curl -fsSL --proto '=https' https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.7/install.sh)
 ```
 
 Эта команда запускается от root на поддерживаемой VPS — чистой или уже настроенной ([условия](OPERATIONS.md#установка-на-уже-настроенный-сервер)). Она использует bootstrap **конкретного релиза**, а не плавающей ветки. Опубликованный `install.sh` содержит URL и SHA256 своего payload archive. Проверка digest выполняется до распаковки и исполнения модулей; archive traversal, symlinks и devices запрещены.
@@ -19,8 +19,8 @@ bash <(curl -fsSL --proto '=https' https://github.com/DaMistic727/Bob-auto-xray/
 Bootstrap получен по HTTPS от GitHub. Встроенный SHA256 проверяет соответствие архива этому bootstrap, но не является отдельной подписью владельца. Доверие к самому bootstrap зависит от источника его получения и GitHub-аккаунта. Для предварительного просмотра и ручной проверки:
 
 ```bash
-curl -fL --proto '=https' -o install.sh https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.6/install.sh
-curl -fL --proto '=https' -o SHA256SUMS https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.6/SHA256SUMS
+curl -fL --proto '=https' -o install.sh https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.7/install.sh
+curl -fL --proto '=https' -o SHA256SUMS https://github.com/DaMistic727/Bob-auto-xray/releases/download/v0.4.7/SHA256SUMS
 # Сравните SHA256 с доверенным значением релиза; просмотр кода не требует root.
 sha256sum install.sh
 less install.sh
@@ -31,10 +31,10 @@ SHA256SUMS, полученный с того же источника, помог
 
 ## Локальный архив
 
-Скачайте `selfsni-0.4.6.tar.gz`, проверьте его SHA256, распакуйте в `/root`:
+Скачайте `selfsni-0.4.7.tar.gz`, проверьте его SHA256, распакуйте в `/root`:
 
 ```bash
-tar -xzf selfsni-0.4.6.tar.gz -C /root
+tar -xzf selfsni-0.4.7.tar.gz -C /root
 bash /root/selfsni/install.sh
 ```
 
