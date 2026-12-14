@@ -55,12 +55,12 @@ fi
 run_security setup
 check_jails
 initial=$(sudo sha256sum "${files[@]}" "$preference" /etc/fail2ban/jail.d/selfsni-ssh.local)
-rules=$(sudo iptables-save)
+rules=$(sudo iptables-save | sed '/^#/d')
 run_security setup
 run_security repair
 check_jails
 [[ $(sudo sha256sum "${files[@]}" "$preference" /etc/fail2ban/jail.d/selfsni-ssh.local) == "$initial" ]]
-[[ $(sudo iptables-save) == "$rules" ]]
+diff -u <(printf '%s\n' "$rules") <(sudo iptables-save | sed '/^#/d')
 
 echo 'Late resume with the v0.4.6 opt-out and an existing sshd jail'
 sudo fail2ban-client stop 3x-ipl
@@ -81,4 +81,4 @@ sudo rm -- "${files[1]}"
 run_security repair
 check_jails
 [[ $(sudo sha256sum "${files[@]}" "$preference" /etc/fail2ban/jail.d/selfsni-ssh.local) == "$initial" ]]
-[[ $(sudo iptables-save) == "$rules" ]]
+diff -u <(printf '%s\n' "$rules") <(sudo iptables-save | sed '/^#/d')
