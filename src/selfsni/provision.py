@@ -1118,7 +1118,8 @@ def security(s):
 
     ssh_path = host(SSH_JAIL)
     content = ssh_jail(s)
-    if ssh_path.is_symlink() or not ssh_path.is_file() or ssh_path.read_text() != content:
+    if (ssh_path.is_symlink() or not ssh_path.is_file() or ssh_path.read_text() != content or
+            (ssh_path.stat().st_mode & 0o777) != 0o644):
         atomic_write(ssh_path, content, 0o644)
     run('systemctl', 'enable', '--now', 'fail2ban')
     wait_for(lambda: run('fail2ban-client', 'ping'), 'Fail2ban')

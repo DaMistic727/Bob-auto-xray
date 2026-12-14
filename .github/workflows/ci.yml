@@ -57,6 +57,8 @@ jobs:
           bash -n install.sh
           bash -n vendor/3x-ui/install.sh
           bash -n vendor/3x-ui/x-ui.sh
+          bash -n tools/test_fail2ban.sh
+          shellcheck tools/test_fail2ban.sh
       - name: Reproducible release build
         run: |
           python tools/release.py --tag "v$(cat VERSION)"

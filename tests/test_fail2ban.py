@@ -61,3 +61,39 @@ class SecurityTests(unittest.TestCase):
             provision.security(self.state)
         command.assert_not_called()
         self.assertEqual(path.read_text(), '[3x-ipl]\nenabled = false\n')
+
+    def test_symlinked_vendor_file_prevents_upstream_write(self):
+        target = self.root / 'operator.conf'
+        target.write_text('[sshd]\nenabled = true\n')
+        path = provision.host(provision.IPLIMIT_FILES[0])
+        path.parent.mkdir(parents=True)
+        path.symlink_to(target)
+        with patch.object(provision, 'run') as command, self.assertRaises(InstallError):
+            provision.security(self.state)
+        command.assert_not_called()
+        self.assertEqual(target.read_text(), '[sshd]\nenabled = true\n')
+
+    def test_older_cli_keeps_the_installed_setup_command(self):
+        self.state['xui_version'] = 'v3.11.0'
+        with patch.object(provision, 'run', return_value='ok') as command:
+            provision.security(self.state)
+        self.assertEqual([call.args for call in command.call_args_list], [
+            ('systemctl', 'enable', '--now', 'fail2ban'),
+            ('fail2ban-client', 'ping'),
+            ('/usr/bin/x-ui', 'setup-fail2ban'),
+            ('fail2ban-client', 'reload', '--if-exists', 'sshd'),
+            ('fail2ban-client', 'status', 'sshd'),
+            ('fail2ban-client', 'status', '3x-ipl'),
+        ])
+
+    def test_ssh_jail_mode_is_restored_without_rewriting_matching_content(self):
+        self.ssh.parent.mkdir(parents=True)
+        self.ssh.write_text(provision.ssh_jail(self.state))
+        self.ssh.chmod(0o600)
+        with patch.object(provision, 'run', return_value='ok'):
+            provision.security(self.state)
+        self.assertEqual(self.ssh.stat().st_mode & 0o777, 0o644)
+        inode = self.ssh.stat().st_ino
+        with patch.object(provision, 'run', return_value='ok'):
+            provision.security(self.state)
+        self.assertEqual(self.ssh.stat().st_ino, inode)
