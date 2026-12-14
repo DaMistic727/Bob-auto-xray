@@ -1961,7 +1961,10 @@ install_x-ui() {
     chmod +x /usr/bin/x-ui
     mkdir -p /var/log/x-ui
     config_after_install
-    setup_fail2ban "$fail2ban_mode"
+    # Bob applies its IP Limit policy after the panel bootstrap.
+    if [[ "${SELFSNI_DEFER_FAIL2BAN:-0}" != "1" ]]; then
+        setup_fail2ban "$fail2ban_mode"
+    fi
 
     # Etckeeper compatibility
     if [ -d "/etc/.git" ]; then

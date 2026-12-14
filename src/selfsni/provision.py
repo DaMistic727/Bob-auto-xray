@@ -22,7 +22,7 @@ from . import firewall as fwpolicy
 from .clients import ensure_admin, verify_admin_runtime, verify_admin_subscriptions
 from . import cli_install
 from .core import (ROOT, CommandError, InstallError, configure_diagnostics, redact,
-                   register_secrets, require, run, write, save, token, free_port,
+                   register_secrets, require, run, write, atomic_write, save, token, free_port,
                    fqdn, download, verify_bundle, wait_for, digest,
                    configure_activity)
 from .certbot_errors import acme_step, classify_renewal, deploy_hook_result, explain as explain_certbot
@@ -46,6 +46,8 @@ DIAGNOSTIC_LOG = Path('/var/log/bob-auto-xray/install.log')
 PREFLIGHT_LOG_NAME = 'preflight.log'
 UFW_ROOT = Path('/etc/ufw')
 JAIL_LOCAL = '/etc/fail2ban/jail.local'
+IPLIMIT_FILES = tuple(f'/etc/fail2ban/{directory}/3x-ipl.conf'
+                      for directory in ('jail.d', 'filter.d', 'action.d'))
 PUBLIC_IPV4_SOURCES = ('https://api.ipify.org', 'https://checkip.amazonaws.com',
                        'https://ifconfig.me/ip')
 # What the last preflight observed; no credentials are ever added here.
@@ -102,7 +104,7 @@ CONTROLLED_PATHS = [
     '/etc/tmpfiles.d/selfsni.conf', '/etc/systemd/system/x-ui.service.d',
     '/etc/systemd/system/nginx.service.d/selfsni.conf',
     '/etc/systemd/system/x-ui.service', '/usr/bin/x-ui', '/etc/fail2ban/jail.local',
-    '/etc/fail2ban/jail.d/selfsni-ssh.local',
+    '/etc/fail2ban/jail.d/selfsni-ssh.local', *IPLIMIT_FILES,
     '/etc/apt/sources.list.d/cloudflare-client.list', str(bbr.SYSCTL_CONFIG),
     str(bbr.MODULE_CONFIG), str(ipv6.CONFIG),
     '/usr/local/lib/bob-auto-xray', RETRY_DROPIN,
@@ -975,9 +977,10 @@ def panel(s, lock, work):
     (shim / 'curl').chmod(0o755)
     env = dict(os.environ, PATH=str(shim) + ':' + os.environ['PATH'], SELFSNI_CURL_MAP=str(mapping),
                DEBIAN_FRONTEND='noninteractive', XUI_NONINTERACTIVE='1', XUI_SSL_MODE='none',
-               XUI_ENABLE_FAIL2BAN='false', XUI_DB_TYPE='sqlite', XUI_SERVER_IP=s['ipv4'],
+               SELFSNI_DEFER_FAIL2BAN='1', XUI_DB_TYPE='sqlite', XUI_SERVER_IP=s['ipv4'],
                XUI_USERNAME=s['username'], XUI_PASSWORD=s['password'],
                XUI_PANEL_PORT=str(s['panel_port']), XUI_WEB_BASE_PATH=s['panel_path'].strip('/'))
+    env.pop('XUI_ENABLE_FAIL2BAN', None)
     # The stock installer starts x-ui before Bob can bind it or enable TLS.
     # An absent root-only marker blocks EVERY service start throughout bootstrap.
     require(not (STATE/'panel-ready').exists(), 'Unexpected panel bootstrap marker')
@@ -1102,12 +1105,41 @@ def ssh_jail(s):
 
 def security(s):
     stage('Official 3x-ui Fail2ban integration + SSH jail')
-    run('/usr/bin/x-ui','setup-fail2ban',timeout=300)
-    # The official IP-limit jail is retained; this is an additional sshd override.
-    write(SSH_JAIL, ssh_jail(s), 0o644)
-    run('systemctl','enable','--now','fail2ban')
-    run('systemctl','restart','fail2ban')
-    wait_for(lambda: 'sshd' in run('fail2ban-client','status'), 'Fail2ban sshd jail')
+    # Upstream removes [3x-ipl] from these shared files before creating its jail.
+    for name in ('/etc/fail2ban/jail.conf', JAIL_LOCAL):
+        path = host(name)
+        if path.exists():
+            require(not re.search(r'^\s*\[3x-ipl\]', path.read_text(errors='replace'), re.M),
+                    f'Обнаружен сторонний jail [3x-ipl] в {name}')
+    for name in IPLIMIT_FILES:
+        path = host(name)
+        require(not path.is_symlink() and (not path.exists() or path.is_file()),
+                f'Некорректный файл Fail2ban: {name}')
+
+    ssh_path = host(SSH_JAIL)
+    content = ssh_jail(s)
+    if ssh_path.is_symlink() or not ssh_path.is_file() or ssh_path.read_text() != content:
+        atomic_write(ssh_path, content, 0o644)
+    run('systemctl', 'enable', '--now', 'fail2ban')
+    wait_for(lambda: run('fail2ban-client', 'ping'), 'Fail2ban')
+    if s['xui_version'] == 'v3.12.0':
+        # The installed CLI on a v0.4.6 resume predates Bob's explicit opt-in.
+        run('bash', ROOT / 'vendor/3x-ui/x-ui.sh', 'setup-fail2ban', '--enable', timeout=300)
+    else:
+        run('/usr/bin/x-ui', 'setup-fail2ban', timeout=300)
+    run('fail2ban-client', 'reload', '--if-exists', 'sshd')
+    for jail in ('sshd', '3x-ipl'):
+        run('fail2ban-client', 'status', jail)
+
+
+def repair_fail2ban_checkpoint(s):
+    if s['xui_version'] != 'v3.12.0' or 'fail2ban' not in s['security_steps']:
+        return
+    try:
+        for jail in ('sshd', '3x-ipl'):
+            run('fail2ban-client', 'status', jail)
+    except CommandError:
+        security(s)
 
 def acme_reachability(url):
     """Diagnostic only: an answer from the ACME directory, with normal TLS verification."""
@@ -1454,6 +1486,8 @@ def main():
                     checkpoint(STATE, s, 'PANEL'); UI.stage(10, 13, 'Установка панели 3x-ui')
                     panel(s,lock,work); checkpoint(STATE, s, 'PANEL', True)
                     UI.stage(10, 13, 'Установка панели 3x-ui', 'ok')
+                if late:
+                    repair_fail2ban_checkpoint(s)
                 if pending('SECURITY'):
                     checkpoint(STATE, s, 'SECURITY'); UI.stage(11, 13, 'Защита и продление сертификата')
                     secure(s)

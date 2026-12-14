@@ -34,6 +34,11 @@ jobs:
         env:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
+      - name: Real Fail2ban jails and v0.4.6 recovery
+        if: matrix.python == '3.12'
+        run: |
+          sudo apt-get install -y fail2ban iptables python3-systemd
+          bash tools/test_fail2ban.sh
       - name: Real Nginx proxy integration
         env:
           PYTHONPATH: src

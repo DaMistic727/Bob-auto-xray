@@ -50,16 +50,21 @@ class BootstrapChecks(unittest.TestCase):
             writes, calls = [], []
             def run(*args, **kwargs):
                 calls.append(args)
+                if args[0] == 'bash':
+                    self.assertEqual(kwargs['env']['SELFSNI_DEFER_FAIL2BAN'], '1')
+                    self.assertNotIn('XUI_ENABLE_FAIL2BAN', kwargs['env'])
                 if '-getListen' in args:
                     return VALID.replace('127.0.0.1', '0.0.0.0')
                 return ''  # Including the settings write that silently failed.
-            with patch('selfsni.provision.STATE', root/'state'), \
+            with patch.dict('os.environ', {'XUI_ENABLE_FAIL2BAN': 'true'}), \
+                 patch('selfsni.provision.STATE', root/'state'), \
                  patch('selfsni.provision.download', return_value=root/'archive'), \
                  patch('selfsni.provision.write', side_effect=lambda p, *_: writes.append(str(p))), \
                  patch('selfsni.provision.save'), patch('selfsni.provision.run', side_effect=run), \
                  patch('selfsni.provision.install_pinned_xray', return_value='verified'):
                 with self.assertRaises(InstallError):
                     panel(state, lock, root)
+            self.assertTrue(any(args[0] == 'bash' for args in calls))
             self.assertNotIn(str(root/'state/panel-ready'), writes)
             self.assertNotIn(('systemctl', 'restart', 'x-ui'), calls)
 

@@ -30,8 +30,8 @@
   "files": {
     "vendor/cloudflare-pubkey.gpg": "0f37fc298c98e88ee3c0ee68c95b69f1dba9eb477abe3167e13982105911264d",
     "vendor/3x-ui/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-    "vendor/3x-ui/x-ui.sh": "dab9bd27efcf6d00092da2ea8bf9d56f17aab08745e1264c41da2df60523b0d0",
-    "vendor/3x-ui/install.sh": "74e7a67841e0390ca98bbcb91c1a931c2824eea0c8c4314214cdf8fafb787ec1",
+    "vendor/3x-ui/x-ui.sh": "d3fcd357e9e4d8b773ec2b5abdb0c1f8bbf3976908e9571fb8243b09cef1b6ab",
+    "vendor/3x-ui/install.sh": "fc1fc9c0b9f2037b0586a2f6eff02742292150b6492ad929ea9b42846861ccf7",
     "vendor/3x-ui/x-ui.service.debian": "95cb6e39499601148404cadf3b4d75b0489301ff7e7ab565cd9db21d23be957c",
     "vendor/routing/ai.list": "08500f8f6c76b2e867a0540f0d1dd85e09e73c1c92d08fb9f6ce9d7f3e6e2247",
     "vendor/routing/geoip.dat": "d78bd363aa89a8377f522076bdb025414d189df3fe6482f2e6374706e67b8e09",

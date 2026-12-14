@@ -3908,7 +3908,20 @@ if [[ $# -gt 0 ]]; then
             check_install 0 && show_banlog 0
             ;;
         "setup-fail2ban")
-            setup_fail2ban_for_lifecycle "${2:-update}"
+            if [[ "${2:-}" == "--enable" ]]; then
+                # Explicit opt-in supersedes an earlier persisted opt-out.
+                apply_iplimit_preference true || exit 1
+                if [[ -s /etc/fail2ban/jail.d/3x-ipl.conf &&
+                      -s /etc/fail2ban/filter.d/3x-ipl.conf &&
+                      -s /etc/fail2ban/action.d/3x-ipl.conf ]]; then
+                    setup_fail2ban_for_lifecycle update
+                else
+                    # Recreate an incomplete set left by interrupted setup.
+                    setup_fail2ban_iplimit
+                fi
+            else
+                setup_fail2ban_for_lifecycle "${2:-update}"
+            fi
             ;;
         "update")
             check_install 0 && update 0

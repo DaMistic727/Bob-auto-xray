@@ -517,7 +517,7 @@ class LateResumeInstallerTests(unittest.TestCase):
     def saved(self):
         return json.loads((self.root / 'state/state.json').read_text())
 
-    def run_installer(self, mode='skip', security=None, renew=None, verify=None, preflight=None):
+    def run_installer(self, mode='skip', security=None, renew=None, verify=None, preflight=None, command=None):
         import selfsni.acceptance as acceptance
         self.mocks = mocks = dict(
             security=MagicMock(side_effect=security), renew_hook=MagicMock(side_effect=renew),
@@ -534,7 +534,7 @@ class LateResumeInstallerTests(unittest.TestCase):
         with patch.object(provision, 'STATE', self.root / 'state'), \
              patch.object(provision, 'DIAGNOSTIC_LOG', self.root / 'install.log'), \
              patch.object(provision, 'INSTALL_LOCK', self.root / 'install.lock'), \
-             patch.object(provision, 'run', return_value='versions'), \
+             patch.object(provision, 'run', side_effect=command, return_value='versions'), \
              patch.multiple(provision, **mocks), \
              patch.object(acceptance, 'verify', verify_mock), \
              patch('sys.argv', argv), patch('sys.stdout', io.StringIO()):
@@ -616,6 +616,45 @@ class LateResumeInstallerTests(unittest.TestCase):
         self.assertEqual(final['resume_count'], 4)
         for key in IDENTITY:
             self.assertEqual(final[key], original[key], key)
+
+    def test_v046_rechecks_checkpointed_jails_before_acceptance(self):
+        for stage, steps in (('SECURITY', ['fail2ban']), ('ACCEPTANCE', list(SECURITY_STEPS))):
+            with self.subTest(stage=stage):
+                original = panel_state(
+                    xui_version='v3.12.0', stage=stage, security_steps=steps,
+                    last_completed_stage='SECURITY' if stage == 'ACCEPTANCE' else 'PANEL',
+                    doctor_cli={} if stage == 'ACCEPTANCE' else None)
+                self.save(original)
+                active = {'sshd'}
+
+                def run(*args, **kwargs):
+                    if args[:2] == ('fail2ban-client', 'status') and args[2] not in active:
+                        raise CommandError('fail2ban-client', 255)
+                    return 'versions'
+
+                def repair(state):
+                    active.add('3x-ipl')
+
+                def verify(state, **kwargs):
+                    self.assertEqual(active, {'sshd', '3x-ipl'})
+                    return {'checks': [{'passed': True}]}
+
+                self.assertEqual(self.run_installer(security=repair, command=run, verify=verify), 0)
+                self.assertNothingRedone()
+                self.mocks['security'].assert_called_once()
+                if stage == 'ACCEPTANCE':
+                    for step in ('renew_hook', 'firewall', 'install_doctor_cli'):
+                        self.mocks[step].assert_not_called()
+                for key in IDENTITY:
+                    self.assertEqual(self.saved()[key], original[key], key)
+
+    def test_v046_healthy_jail_checkpoint_is_not_reapplied(self):
+        self.save(panel_state(xui_version='v3.12.0', stage='ACCEPTANCE',
+                              last_completed_stage='SECURITY', security_steps=list(SECURITY_STEPS),
+                              doctor_cli={}))
+        self.assertEqual(self.run_installer(), 0)
+        self.mocks['security'].assert_not_called()
+        self.assertNothingRedone()
 
     def test_invalid_state_blocks_resume_before_any_change(self):
         cases = {
